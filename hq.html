@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>HQ</title>
+<style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:500 16px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}p{max-width:30em;margin:0}</style></head>
+<body><p id="m">Opening HQ</p>
+<script>
+/* Holds no data. It opens HQ from the private repo with the sync key this planner already has.
+   Edits are kept here first, then sent to the private repo, and the Mac saves them on HQ */
+(async()=>{
+const R='https://api.github.com/repos/rgokulkrishna44-debug/planner-data/contents/',say=t=>{const m=document.getElementById('m');if(m)m.textContent=t};
+let k='';try{k=JSON.parse(localStorage.getItem('gk-sync')||'null')?.k||''}catch(e){}
+if(!k){say('Turn on sync first: go to Today, tap the bottom line and paste your sync key.');return}
+const H={Authorization:'Bearer '+k},rf=window.fetch.bind(window);
+const get=async f=>{const r=await rf(R+f+'?ref=main',{cache:'no-cache',headers:{...H,Accept:'application/vnd.github.raw+json'}});if(!r.ok)throw Object.assign(new Error(f),{s:r.status});return r.text()};
+let page,snap;try{[page,snap]=await Promise.all([get('hq-app.html'),get('hq.json').then(JSON.parse)])}catch(e){say(e.s===401||e.s===403?'The sync key does not work. Paste a new one on Today.':e.s===404?'HQ has not been copied yet. It arrives when your Mac is on.':'Could not reach HQ. Check the internet, then open this again.');return}
+/* edits waiting to reach HQ */
+const QK='gk-hqin',load=()=>{try{return JSON.parse(localStorage.getItem(QK)||'[]')}catch(e){return[]}},keep=l=>{try{localStorage.setItem(QK,JSON.stringify(l))}catch(e){}};
+const b64=s=>{let o='';for(const c of new TextEncoder().encode(s))o+=String.fromCharCode(c);return btoa(o)};
+/* how HQ looks inside the planner stays on this device and never changes HQ itself */
+const SK='gk-hqlook',look=()=>{try{return JSON.parse(localStorage.getItem(SK)||'{}')}catch(e){return{}}};
+const lay=()=>{keep(load().filter(e=>!snap.got?.includes(e.n)));const m=new Map(snap.board.docs.map(x=>[x.k,x]));for(const e of load())for(const o of e.ops){if((m.get(o.k)?.at||'')>e.at)continue;o.d===null?m.delete(o.k):m.set(o.k,{k:o.k,d:o.d,at:e.at})}for(const[k,d]of Object.entries(look()))m.set(k,{k,d,at:'z'});return[...m.values()]};
+let docs=lay(),bv=Date.now(),busy=false,ws=null;
+const push=async()=>{if(busy)return;busy=true;try{for(const e of load().filter(e=>!e.sent)){const r=await rf(R+'hq-in/'+e.n,{method:'PUT',headers:{...H,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:'edit from the planner',content:b64(JSON.stringify({at:e.at,ops:e.ops})),branch:'main'})});if(!r.ok&&r.status!==422)break;keep(load().map(x=>x.n===e.n?{...x,sent:1}:x))}}catch(e){}busy=false};
+const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json'}});
+/* the add-on was reading chats when this copy was made */
+const seen=()=>Date.parse(snap.at)-(snap.live.web||0)<3e5?Date.now():snap.live.web||0;
+const as=()=>{const d=new Date(snap.at),t=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});return'Copy from '+(d.toDateString()===new Date().toDateString()?t:d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', '+t)};
+const api=async(p,o)=>{const[path,q]=p.split('?'),v=new URLSearchParams(q||'').get('v');
+ if(o?.method==='POST'){if(path!=='board')return J({error:'read only here'},400);const all=JSON.parse(o.body).ops,ops=all.filter(x=>!x.k.startsWith('settings/')),at=new Date().toISOString();for(const x of all)if(x.k.startsWith('settings/')){const l=look();l[x.k]=x.d;try{localStorage.setItem(SK,JSON.stringify(l))}catch(e){}}if(ops.length)keep([...load(),{n:at.replace(/\D/g,'')+'-'+Math.random().toString(36).slice(2,7)+'.json',at,ops}]);docs=lay();bv=Math.max(Date.now(),bv+1);push();return J({ok:true,at,v:bv})}
+ if(path==='board')return J(String(bv)===v?{v:bv,same:true}:{v:bv,docs});
+ if(path==='hq')return J(v&&v===snap.hq.updated?{same:true,updated:v}:snap.hq);
+ if(path==='live')return new URLSearchParams(q||'').get('id')?J({error:'missing'},404):J(String(snap.live.v)===v?{v:snap.live.v,same:true,web:seen()}:{...snap.live,web:seen()});
+ if(path==='chats')return J(snap.chats);return J({error:'missing'},404)};
+const wire=w=>{w.HQAS=as();w.fetch=(u,o)=>{const s=String(u?.url||u);return s.startsWith('/api/')?api(s.slice(5),o):rf(u,o)};
+ w.WebSocket=class{constructor(){ws=this;setTimeout(()=>this.onopen?.(),60)}send(){setTimeout(()=>this.onmessage?.({data:'pong'}),0)}close(){this.onclose?.()}}};
+/* a fresh copy every 2 minutes while you look at it */
+const again=async()=>{push();if(document.hidden)return;try{const n=JSON.parse(await get('hq.json'));if(n.at===snap.at)return;snap=n;docs=lay();bv=Math.max(Date.now(),bv+1);window.HQAS=as();for(const d of['state','board','live'])ws?.onmessage?.({data:d})}catch(e){}};
+document.open();wire(window);document.write(page);document.close();
+setInterval(again,120000);addEventListener('online',push);push();
+})();
+</script></body></html>
