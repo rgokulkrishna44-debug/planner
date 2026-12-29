@@ -53,8 +53,8 @@ header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16
 .mode circle{fill:none;stroke:var(--ink);stroke-width:2}
 .mode path{fill:var(--ink)}
 :root[data-theme=dark] .mode svg{transform:rotate(180deg)}
-nav{position:relative;display:grid;grid-template-columns:repeat(4,1fr);width:372px;border:1.5px solid var(--ink)}
-nav .pill{position:absolute;top:0;bottom:0;left:0;width:25%;background:var(--ink);transform:translateX(calc(var(--ti,0)*100%));transition:transform .6s var(--ease)}
+nav{position:relative;display:grid;grid-template-columns:repeat(5,1fr);width:440px;border:1.5px solid var(--ink)}
+nav .pill{position:absolute;top:0;bottom:0;left:0;width:20%;background:var(--ink);transform:translateX(calc(var(--ti,0)*100%));transition:transform .6s var(--ease)}
 nav a{position:relative;z-index:1;height:38px;display:grid;place-items:center;font:700 13.5px var(--disp);text-decoration:none;color:var(--mut);transition:color .45s var(--ease)}
 nav a:hover{color:var(--ink)}
 nav a.on{color:var(--bg)}
@@ -320,9 +320,14 @@ header::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:no
 @media(min-width:761px){#vpanel{bottom:100px;right:28px}}
 #vpanel.on{display:block}#vpanel .vq{font-size:12.5px;color:var(--mut);min-height:16px}#vpanel .va{font-size:15px;line-height:1.55;margin-top:6px;white-space:pre-wrap;max-height:40vh;overflow:auto}
 #vpanel .vh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}#vpanel form{margin-top:12px}
+
+#hqf{display:none;border:0;width:100%;background:var(--bg)}
+.hqv{overflow:hidden}.hqv .app{max-width:none;padding-bottom:0}.hqv :is(#main,footer){display:none}.hqv #hdr{margin-bottom:0;border-bottom:0}.hqv :is(#vfab,#vpanel){display:none}
+.hqv #hqf{display:block;width:calc(100% + 44px);margin-inline:-22px;height:calc(100dvh - var(--hh,82px));border-top:2px solid var(--ink)}
+@media(max-width:760px){.hqv #hqf{height:calc(100dvh - var(--hh,68px) - 56px - env(safe-area-inset-bottom))}}
 </style></head><body>
 <div class="sb" aria-hidden="true"></div>
-<div class="app"><header id="hdr"></header><main id="main"></main><p class="note lb">Saved on this device only · works offline</p></div>
+<div class="app"><header id="hdr"></header><iframe id="hqf" title="Luvia HQ" data-src="hq.html"></iframe><main id="main"></main><p class="note lb">Saved on this device only · works offline</p></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script id="state" type="application/json">{}</script>
 <script>
@@ -435,10 +440,14 @@ const greet=h=>h<5?'Late night':h<12?'Good morning':h<17?'Good afternoon':h<22?'
 const longDate=n=>WD[n.getDay()]+' · '+n.getDate()+' '+MON[n.getMonth()]+' '+n.getFullYear();
 
 /* router */
-const VIEWS=['today','week','money','year'];
+const VIEWS=['today','week','money','year','hq'];
 let view=(()=>{const h=location.hash.slice(1);if(VIEWS.includes(h))return h;try{return sessionStorage.getItem('gk-view')||'today'}catch(e){return 'today'}})();
 
-function header(){const n=new Date();const tabs=[['today','Today'],['week','Week'],['money','Money'],['year','2027']];
+/* HQ sits in its own frame beside the pages, so a redraw never reloads it */
+function hqDark(){try{const d=$('#hqf').contentDocument,b=d&&d.getElementById('tnb');if(b&&/light/i.test(b.getAttribute('aria-label'))!==(document.documentElement.dataset.theme==='dark'))b.click()}catch(e){}}
+function hqShow(){const f=$('#hqf'),on=view==='hq';document.body.classList.toggle('hqv',on);if(on&&!f.src){f.addEventListener('load',()=>setTimeout(hqDark,400));f.src=f.dataset.src}if(on){hqDark();f.style.setProperty('--hh',f.getBoundingClientRect().top+scrollY+'px')}}
+addEventListener('resize',()=>hqShow());
+function header(){const n=new Date();setTimeout(hqShow);const tabs=[['today','Today'],['week','Week'],['money','Money'],['year','2027'],['hq','HQ']];
 const dark=document.documentElement.dataset.theme==='dark';
 return '<div class="brand">'+(S.name?esc(S.name)+'’s planner':'Planner')+'<i>.</i></div>'+
 '<nav aria-label="Sections" style="--ti:'+VIEWS.indexOf(view)+'"><span class="pill" aria-hidden="true"></span>'+tabs.map(t=>'<a href="#'+t[0]+'" class="'+(view===t[0]?'on':'')+'"'+(view===t[0]?' aria-current="page"':'')+'>'+t[1]+'</a>').join('')+'</nav>'+
@@ -555,7 +564,7 @@ prog('year',false,'Each month toward 100%')+
 card('s12',head('Your name')+'<input class="field" data-f="name" value="'+esc(S.name)+'" placeholder="Shown at the top" autocomplete="off" aria-label="Your name" style="max-width:360px">')+
 '</div>'}
 
-const VIEW={today:vToday,week:vWeek,money:vMoney,year:vYear};
+const VIEW={hq:()=>'',today:vToday,week:vWeek,money:vMoney,year:vYear};
 
 /* DOM morph: patch in place so transitions run and focus is kept */
 function morph(a,b){
